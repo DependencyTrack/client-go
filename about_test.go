@@ -63,7 +63,7 @@ func setUpContainer(t *testing.T, options testContainerOptions) *Client {
 	// TODO: Dummy version, for tests that need to specify v5, but not any specific minor version.
 	// To be removed, along with tests updating when `"latest"` tags points to v5.
 	if version == "v5-latest" {
-		version = "5.2.1"
+		version = "5.2.2"
 		options.UsePostgres = true
 	}
 
