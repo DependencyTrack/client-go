@@ -153,6 +153,22 @@ func (c Client) assertServerVersionAtLeast(targetVersion string) error {
 	return nil
 }
 
+func (c Client) isServerVersionBefore(targetVersion string) bool {
+	// semver requires versions to be prefixed with "v",
+	// and doesn't support "-SNAPSHOT" suffixes.
+	targetVersionNormalized := fmt.Sprintf("v%s", targetVersion)
+	actualVersionNormalized := fmt.Sprintf("v%s", strings.TrimSuffix(c.about.Version, "-SNAPSHOT"))
+	return semver.Compare(targetVersionNormalized, actualVersionNormalized) > 0
+}
+
+func (c Client) assertServerVersionBefore(targetVersion string) error {
+	if !c.isServerVersionBefore(targetVersion) {
+		return fmt.Errorf("server version must be before %s, but is %s", targetVersion, c.about.Version)
+	}
+
+	return nil
+}
+
 func (c Client) newRequest(ctx context.Context, method, path string, options ...requestOption) (*http.Request, error) {
 	u, err := c.baseURL.Parse(path)
 	if err != nil {
