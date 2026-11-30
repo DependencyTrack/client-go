@@ -42,6 +42,7 @@ type Client struct {
 	Component         ComponentService
 	Config            ConfigService
 	Event             EventService
+	Extension         ExtensionService
 	Finding           FindingService
 	Health            HealthService
 	LDAP              LDAPService
@@ -57,6 +58,7 @@ type Client struct {
 	Project           ProjectService
 	ProjectProperty   ProjectPropertyService
 	Repository        RepositoryService
+	Secrets           SecretsService
 	Tag               TagService
 	Team              TeamService
 	User              UserService
@@ -67,7 +69,7 @@ type Client struct {
 
 func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
 	if baseURL == "" {
-		return nil, fmt.Errorf("no api base url provided")
+		return nil, errors.New("no api base url provided")
 	}
 
 	u, err := url.ParseRequestURI(baseURL)
@@ -97,6 +99,7 @@ func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
 	client.Component = ComponentService{client: &client}
 	client.Config = ConfigService{client: &client}
 	client.Event = EventService{client: &client}
+	client.Extension = ExtensionService{client: &client}
 	client.Finding = FindingService{client: &client}
 	client.Health = HealthService{client: &client}
 	client.LDAP = LDAPService{client: &client}
@@ -112,6 +115,7 @@ func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
 	client.Project = ProjectService{client: &client}
 	client.ProjectProperty = ProjectPropertyService{client: &client}
 	client.Repository = RepositoryService{client: &client}
+	client.Secrets = SecretsService{client: &client}
 	client.Tag = TagService{client: &client}
 	client.Team = TeamService{client: &client}
 	client.User = UserService{client: &client}
@@ -160,7 +164,7 @@ func (c Client) newRequest(ctx context.Context, method, path string, options ...
 		return nil, err
 	}
 
-	req.Header.Set("Accept", "application/json")
+	req.Header.Set("Accept", "application/json, application/problem+json")
 	req.Header.Set("User-Agent", c.userAgent)
 
 	for _, option := range options {
@@ -299,6 +303,18 @@ func withPageOptions(po PageOptions) requestOption {
 	}
 }
 
+type TotalCountType string
+
+const (
+	TotalCountTypeAtLeast TotalCountType = "AT_LEAST"
+	TotalCountTypeExact   TotalCountType = "EXACT"
+)
+
+type TotalCount struct {
+	Count uint64         `json:"count"`
+	Type  TotalCountType `json:"type"`
+}
+
 type SortOptions struct {
 	Name  string `json:"sortName"`
 	Order string `json:"sortOrder"`
@@ -349,16 +365,9 @@ func (c Client) doRequest(req *http.Request, v interface{}) (a apiResponse, err 
 		return
 	}
 
-	if v != nil {
-		contentType := res.Header.Get("Content-Type")
-		contentType = strings.SplitN(contentType, ";", 2)[0]
+	if v != nil && res.StatusCode != http.StatusNoContent {
 		switch vt := v.(type) {
 		case *string:
-			expectedContentTypes := []string{"text/plain", "application/vnd.cyclonedx+json", "application/vnd.cyclonedx+xml"}
-			if !sliceContains(expectedContentTypes, contentType) {
-				err = fmt.Errorf("expected %s content-type, but received %s", strings.Join(expectedContentTypes, ", "), contentType)
-				return
-			}
 			if content, readErr := io.ReadAll(res.Body); readErr == nil {
 				*vt = strings.TrimSpace(string(content))
 			} else {
@@ -366,10 +375,6 @@ func (c Client) doRequest(req *http.Request, v interface{}) (a apiResponse, err 
 				return
 			}
 		default:
-			if contentType != "application/json" {
-				err = fmt.Errorf("expected application/json content-type, but received %s", contentType)
-				return
-			}
 			err = json.NewDecoder(res.Body).Decode(v)
 			if err != nil {
 				return
@@ -430,7 +435,7 @@ func WithTimeout(timeout time.Duration) ClientOption {
 	}
 }
 
-// WithMTLS configures the http client to use client certificates
+// WithMTLS configures the http client to use client certificates.
 func WithMTLS(caCertFile string, clientCertFile string, clientKeyFile string) ClientOption {
 	return func(c *Client) error {
 		caCert, err := os.ReadFile(caCertFile)
