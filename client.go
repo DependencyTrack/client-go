@@ -59,6 +59,7 @@ type Client struct {
 	ProjectProperty   ProjectPropertyService
 	Repository        RepositoryService
 	Secrets           SecretsService
+	ServiceAccounts   ServiceAccountsService
 	Tag               TagService
 	Team              TeamService
 	User              UserService
@@ -116,6 +117,7 @@ func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
 	client.ProjectProperty = ProjectPropertyService{client: &client}
 	client.Repository = RepositoryService{client: &client}
 	client.Secrets = SecretsService{client: &client}
+	client.ServiceAccounts = ServiceAccountsService{client: &client}
 	client.Tag = TagService{client: &client}
 	client.Team = TeamService{client: &client}
 	client.User = UserService{client: &client}
