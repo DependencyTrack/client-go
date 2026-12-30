@@ -8,7 +8,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"golang.org/x/mod/semver"
 	"io"
 	"log"
 	"mime/multipart"
@@ -19,6 +18,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/mod/semver"
 )
 
 const (
@@ -66,6 +67,7 @@ type Client struct {
 	VEX               VEXService
 	ViolationAnalysis ViolationAnalysisService
 	Vulnerability     VulnerabilityService
+	WorkloadIdentity  WorkloadIdentityService
 }
 
 func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
@@ -124,6 +126,7 @@ func NewClient(baseURL string, options ...ClientOption) (*Client, error) {
 	client.VEX = VEXService{client: &client}
 	client.ViolationAnalysis = ViolationAnalysisService{client: &client}
 	client.Vulnerability = VulnerabilityService{client: &client}
+	client.WorkloadIdentity = WorkloadIdentityService{client: &client}
 
 	client.about, err = client.About.Get(context.Background())
 	if err != nil {
@@ -481,6 +484,15 @@ func WithMTLS(caCertFile string, clientCertFile string, clientKeyFile string) Cl
 			httpTransport = authTransport.transport.(*http.Transport)
 			httpTransport.TLSClientConfig = tlsConfig
 			return nil
+		}
+
+		workloadIdentityTransport, ok := c.httpClient.Transport.(*workloadIdentityTransport)
+		if ok {
+			httpTransport, ok = workloadIdentityTransport.transport.(*http.Transport)
+			if ok {
+				httpTransport.TLSClientConfig = tlsConfig
+				return nil
+			}
 		}
 
 		return errors.New("could not set tls options")
